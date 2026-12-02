@@ -33,10 +33,11 @@ class EngineTests(unittest.TestCase):
         server = HTTPServer(("127.0.0.1",0), Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        def request(method,path,body=None,origin=None):
+        def request(method,path,body=None,origin=None,token=None):
             c=http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=5)
             headers={"Host":"127.0.0.1:8765","Content-Type":"application/json"}
             if origin: headers["Origin"]=origin
+            if token: headers["Authorization"]="Bearer "+token
             try:
                 c.request(method,path,body,headers)
                 r=c.getresponse()
@@ -64,6 +65,12 @@ class EngineTests(unittest.TestCase):
                 self.assertEqual(status,200)
                 self.assertEqual(json.loads(raw)["document"],"Test simulé")
                 p.assert_called_once_with(self.data)
+            with patch.dict(os.environ,{"SUNU_ENABLE_PAID_API":"yes","SUNU_LOCAL_ACCESS_TOKEN":"test-only"}), patch("server.produce",return_value={"document":"Test","citations":[]}) as p:
+                self.assertEqual(request("POST","/api/produce",json.dumps(self.data))[0],401)
+                self.assertEqual(request("POST","/api/produce",json.dumps(self.data),token="incorrect")[0],401)
+                p.assert_not_called()
+                self.assertEqual(request("POST","/api/produce",json.dumps(self.data),token="test-only")[0],200)
+                p.assert_called_once()
         finally:
             server.shutdown()
             server.server_close()
