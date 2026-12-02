@@ -1,0 +1,46 @@
+import unittest, json, os, threading, http.client
+from unittest.mock import patch
+from http.server import HTTPServer
+from server import Handler, validate
+
+class EngineTests(unittest.TestCase):
+    def setUp(self):
+        self.data = dict(query="سورة القدر", level="CE2", language="Arabe", type="Fiche pédagogique")
+    def test_valid(self):
+        self.assertEqual(validate(self.data), self.data)
+    def test_invalid(self):
+        for key, value in [("query"," "),("query","x"*2001),("level",""),("language",[]),("type","unknown")]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate(dict(self.data, **{key:value}))
+    def test_http(self):
+        server = HTTPServer(("127.0.0.1",0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        def request(method,path,body=None,origin=None):
+            c=http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=5)
+            headers={"Host":"127.0.0.1:8765","Content-Type":"application/json"}
+            if origin: headers["Origin"]=origin
+            try:
+                c.request(method,path,body,headers)
+                r=c.getresponse()
+                return r.status,r.read()
+            finally: c.close()
+        try:
+            with patch.dict(os.environ,{"SUNU_ENABLE_PAID_API":"no"}), patch("server.produce") as p:
+                self.assertEqual(request("GET","/")[0],200)
+                self.assertEqual(request("POST","/api/produce",json.dumps(self.data))[0],503)
+                self.assertEqual(request("POST","/api/produce","{}", "https://example.org")[0],403)
+                p.assert_not_called()
+            with patch.dict(os.environ,{"SUNU_ENABLE_PAID_API":"yes"}), patch("server.produce",return_value={"document":"Test simulé","citations":[],"status":"draft"}) as p:
+                self.assertEqual(request("POST","/api/produce","{}")[0],400)
+                p.assert_not_called()
+                status,raw=request("POST","/api/produce",json.dumps(self.data),"http://127.0.0.1:8765")
+                self.assertEqual(status,200)
+                self.assertEqual(json.loads(raw)["document"],"Test simulé")
+                p.assert_called_once_with(self.data)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+if __name__=="__main__":
+    unittest.main()
