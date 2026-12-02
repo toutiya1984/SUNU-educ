@@ -56,7 +56,30 @@ class EngineTests(unittest.TestCase):
                 self.assertIn("سورة القدر",[p.text for p in Document(io.BytesIO(raw)).paragraphs])
                 status,raw=request("POST","/api/document-search",json.dumps({"filename":"test.txt","query":"القدر","file":base64.b64encode("سورة القدر".encode()).decode()}))
                 self.assertEqual(status,200)
-                self.assertTrue(json.loads(raw)["results"])
+                excerpts = json.loads(raw)["results"]
+                self.assertTrue(excerpts)
+            with patch.dict(os.environ, {"SUNU_ENABLE_PAID_API": "no"}), patch("server.urllib.request.urlopen") as network:
+                query = dict(self.data, universe="Franco-arabe public", discipline="القرآن الكريم",
+                             reference=excerpts[0]["excerpt"], reference_consent=False)
+                status, raw = request("POST", "/api/local-draft", json.dumps(query))
+                self.assertEqual(status, 200)
+                draft = json.loads(raw)
+                self.assertEqual(draft["mode"], "local")
+                self.assertEqual(draft["citations"], [])
+                for value in ("سورة القدر", "CE2", "التعليم الفرنسي العربي العمومي", "مقتطف قدّمه المعلم"):
+                    self.assertIn(value, draft["document"])
+                self.assertTrue(draft["document"].endswith(excerpts[0]["excerpt"]))
+                edited = draft["document"] + "\nملحوظة المعلم"
+                status, raw = request("POST", "/api/export-word", json.dumps({"document": edited, "sources": []}))
+                self.assertEqual(status, 200)
+                paragraph = next(p for p in Document(io.BytesIO(raw)).paragraphs if p.text == "ملحوظة المعلم")
+                self.assertTrue(paragraph.runs[0].font.rtl)
+                self.assertEqual(request("POST", "/api/local-draft", json.dumps(dict(query, language="Anglais")))[0], 400)
+                self.assertEqual(request("POST", "/api/local-draft", json.dumps(dict(query, discipline=" ")))[0], 400)
+                status, raw = request("POST", "/api/local-draft", json.dumps(dict(query, language="Français", reference="")))
+                self.assertEqual(status, 200)
+                self.assertIn("Aucun extrait fourni", json.loads(raw)["document"])
+                network.assert_not_called()
             with patch.dict(os.environ,{"SUNU_ENABLE_PAID_API":"yes"}), patch("server.produce",return_value={"document":"Test simulé","citations":[],"status":"draft"}) as p:
                 self.assertEqual(request("POST","/api/produce","{}")[0],400)
                 p.assert_not_called()

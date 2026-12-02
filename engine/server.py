@@ -4,6 +4,7 @@ Do not expose publicly: no authentication or per-user quota yet.
 """
 import os, json, urllib.request, urllib.error
 from extraction import extract
+from local_draft import build_draft
 from retrieval import search
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -13,7 +14,7 @@ LANGS = {"Français", "Arabe", "Anglais", "Wolof"}
 
 UNIVERSES = ["Francophone","Écoles arabes classiques","Daaras","Franco-arabe public","Franco-arabe privé"]
 
-def validate(data):
+def validate(data, *, local=False):
     if not isinstance(data, dict):
         raise ValueError("Objet attendu")
     q, level, lang, kind = (data.get(k) for k in ("query", "level", "language", "type"))
@@ -24,15 +25,12 @@ def validate(data):
     if not isinstance(lang, str) or lang not in LANGS or not isinstance(kind, str) or kind not in TYPES:
         raise ValueError("Langue ou document invalide")
     result = dict(query=q.strip(), level=level.strip(), language=lang, type=kind)
-    universe = data.get("universe")
-    if universe is not None:
-        if not isinstance(universe, str) or universe not in UNIVERSES:
-            raise ValueError("Univers invalide")
-        result["universe"] = universe
     universe = data.get("universe", "")
     discipline = data.get("discipline", "")
-    if not isinstance(universe, str) or universe not in ["","Francophone","Écoles arabes classiques","Daaras","Franco-arabe public","Franco-arabe privé"]:
+    if not isinstance(universe, str) or (universe and universe not in UNIVERSES):
         raise ValueError("Univers invalide")
+    if local and (not universe or not discipline or not isinstance(discipline, str) or not discipline.strip()):
+        raise ValueError("Choisissez un univers et une discipline.")
     if not isinstance(discipline, str) or len(discipline)>120:
         raise ValueError("Discipline invalide")
     if universe: result["universe"] = universe
@@ -41,7 +39,7 @@ def validate(data):
     if not isinstance(reference, str) or len(reference)>4000:
         raise ValueError("Référence invalide")
     if reference.strip():
-        if data.get("reference_consent") is not True:
+        if not local and data.get("reference_consent") is not True:
             raise ValueError("Consentement requis")
         result["reference_non_verifiee"] = reference.strip()
     return result
@@ -113,7 +111,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1:
             return self.reply(400, {"error":"Encadrement HTTP invalide"})
-        if self.path not in ("/api/produce", "/api/document-search", "/api/export-word"):
+        if self.path not in ("/api/produce", "/api/local-draft", "/api/document-search", "/api/export-word"):
             return self.reply(404, {"error":"Introuvable"})
         if self.headers.get("Host") != "127.0.0.1:8765" or self.headers.get("Origin") not in (None, "http://127.0.0.1:8765") or self.headers.get("Content-Type","").split(";")[0] != "application/json":
             return self.reply(403, {"error":"Requête locale JSON uniquement"})
@@ -169,6 +167,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(503, {"error":"Dépendances documentaires non installées"})
             except Exception:
                 return self.reply(400, {"error":"Document ou recherche invalide, ou texte non extractible"})
+        if self.path == "/api/local-draft":
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= n <= 80000:
+                    raise ValueError("Demande trop volumineuse.")
+                data = validate(json.loads(self.rfile.read(n)), local=True)
+                result = build_draft(data)
+            except (json.JSONDecodeError, UnicodeError):
+                return self.reply(400, {"error": "Demande invalide."})
+            except ValueError as exc:
+                return self.reply(400, {"error": str(exc)})
+            return self.reply(200, result)
         if os.environ.get("SUNU_ENABLE_PAID_API") != "yes":
             return self.reply(503, {"error":"Appels payants désactivés"})
         try:
