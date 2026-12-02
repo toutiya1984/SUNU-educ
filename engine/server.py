@@ -76,10 +76,45 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
         else: self.reply(404, {"error":"Introuvable"})
     def do_POST(self):
-        if self.path not in ("/api/produce", "/api/document-search"):
+        if self.path not in ("/api/produce", "/api/document-search", "/api/export-word"):
             return self.reply(404, {"error":"Introuvable"})
         if self.headers.get("Host") != "127.0.0.1:8765" or self.headers.get("Origin") not in (None, "http://127.0.0.1:8765") or self.headers.get("Content-Type","").split(";")[0] != "application/json":
             return self.reply(403, {"error":"Requête locale JSON uniquement"})
+        if self.path == "/api/export-word":
+            try:
+                import io
+                from docx import Document
+                from docx.oxml import OxmlElement
+                n=int(self.headers.get("Content-Length","0"))
+                if not 1<=n<=500000: raise ValueError()
+                d=json.loads(self.rfile.read(n))
+                body,sources=d["document"],d["sources"]
+                if not isinstance(body,str) or not 1<=len(body.strip())<=60000 or not isinstance(sources,list) or len(sources)>100 or not all(isinstance(x,str) and len(x)<=3000 for x in sources): raise ValueError()
+                doc=Document()
+                doc.add_heading("SUNU ÉDUC",0)
+                doc.add_paragraph("Brouillon pédagogique à valider")
+                for line in body.splitlines():
+                    para=doc.add_paragraph(line)
+                    if any("\u0600"<=ch<="\u06ff" for ch in line):
+                        para._p.get_or_add_pPr().append(OxmlElement("w:bidi"))
+                        for run in para.runs: run.font.rtl=True
+                doc.add_heading("Sources signalées",1)
+                for source in sources: doc.add_paragraph(source)
+                out=io.BytesIO()
+                doc.save(out)
+                raw=out.getvalue()
+                self.send_response(200)
+                self.send_header("Content-Type","application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+                self.send_header("Content-Disposition",'attachment; filename="sunu-production.docx"')
+                self.send_header("Cache-Control","no-store")
+                self.send_header("Content-Length",str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            except ImportError:
+                return self.reply(503,{"error":"Dépendance Word non installée"})
+            except (ValueError,TypeError,KeyError):
+                return self.reply(400,{"error":"Document invalide"})
         if self.path == "/api/document-search":
             try:
                 n = int(self.headers.get("Content-Length", "0"))
