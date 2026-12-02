@@ -3,6 +3,7 @@ Run: python3 server.py. Requires OPENAI_API_KEY and OPENAI_MODEL.
 Do not expose publicly: no authentication or per-user quota yet.
 """
 import os, json, urllib.request, urllib.error
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 TYPES = {"Fiche pédagogique", "Leçon complète", "Exercices et corrigés", "Évaluation", "Dossier pédagogique complet", "Progression pédagogique"}
@@ -56,11 +57,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
             self.reply(200, {"configured": bool(os.environ.get("OPENAI_API_KEY") and os.environ.get("OPENAI_MODEL"))})
+        elif self.path == "/":
+            raw = Path(__file__).with_name("client.html").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
         else: self.reply(404, {"error":"Introuvable"})
     def do_POST(self):
         if self.path != "/api/produce":
             return self.reply(404, {"error":"Introuvable"})
-        if self.headers.get("Origin") or self.headers.get("Content-Type","").split(";")[0] != "application/json":
+        if self.headers.get("Host") != "127.0.0.1:8765" or self.headers.get("Origin") not in (None, "http://127.0.0.1:8765") or self.headers.get("Content-Type","").split(";")[0] != "application/json":
             return self.reply(403, {"error":"Requête locale JSON uniquement"})
         if os.environ.get("SUNU_ENABLE_PAID_API") != "yes":
             return self.reply(503, {"error":"Appels payants désactivés"})
