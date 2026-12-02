@@ -48,6 +48,15 @@ class EngineTests(unittest.TestCase):
                 self.assertEqual(request("POST","/api/produce",json.dumps(self.data))[0],503)
                 self.assertEqual(request("POST","/api/produce","{}", "https://example.org")[0],403)
                 p.assert_not_called()
+            with patch.dict(os.environ,{"SUNU_ENABLE_PAID_API":"no"}):
+                import io, base64
+                from docx import Document
+                status,raw=request("POST","/api/export-word",json.dumps({"document":"سورة القدر","sources":["Référence de test"]}))
+                self.assertEqual(status,200)
+                self.assertIn("سورة القدر",[p.text for p in Document(io.BytesIO(raw)).paragraphs])
+                status,raw=request("POST","/api/document-search",json.dumps({"filename":"test.txt","query":"القدر","file":base64.b64encode("سورة القدر".encode()).decode()}))
+                self.assertEqual(status,200)
+                self.assertTrue(json.loads(raw)["results"])
             with patch.dict(os.environ,{"SUNU_ENABLE_PAID_API":"yes"}), patch("server.produce",return_value={"document":"Test simulé","citations":[],"status":"draft"}) as p:
                 self.assertEqual(request("POST","/api/produce","{}")[0],400)
                 p.assert_not_called()
