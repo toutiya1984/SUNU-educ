@@ -2,7 +2,7 @@
 Run: python3 server.py. Requires OPENAI_API_KEY and OPENAI_MODEL.
 Do not expose publicly: no authentication or per-user quota yet.
 """
-import os, json, urllib.request, urllib.error
+import os, json, urllib.request, urllib.error, hmac
 from extraction import extract
 from retrieval import search
 from pathlib import Path
@@ -74,12 +74,6 @@ class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
         self.connection.settimeout(15)
-    def end_headers(self):
-        self.send_header('X-Content-Type-Options','nosniff')
-        self.send_header('X-Frame-Options','DENY')
-        self.send_header('Referrer-Policy','no-referrer')
-        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-        super().end_headers()
     timeout = 15
     def end_headers(self):
         self.send_header('X-Content-Type-Options', 'nosniff')
@@ -96,8 +90,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
     def do_GET(self):
-        if self.headers.get("Host") != "127.0.0.1:8765":
-            return self.reply(403, {"error":"Accès local uniquement"})
         if self.headers.get("Host") != "127.0.0.1:8765":
             return self.reply(403, {"error":"Accès local uniquement"})
         if self.path == "/health":
@@ -169,6 +161,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(503, {"error":"Dépendances documentaires non installées"})
             except Exception:
                 return self.reply(400, {"error":"Document ou recherche invalide, ou texte non extractible"})
+        token = os.environ.get("SUNU_LOCAL_ACCESS_TOKEN", "")
+        if token and not hmac.compare_digest(self.headers.get("Authorization", "").encode(), ("Bearer "+token).encode()):
+            return self.reply(401, {"error":"Autorisation requise"})
         if os.environ.get("SUNU_ENABLE_PAID_API") != "yes":
             return self.reply(503, {"error":"Appels payants désactivés"})
         try:
