@@ -58,10 +58,10 @@ class EngineTests(unittest.TestCase):
                 status,raw=request("POST","/api/document-search",json.dumps({"filename":"test.txt","query":"القدر","file":base64.b64encode("سورة القدر".encode()).decode()}))
                 self.assertEqual(status,200)
                 self.assertTrue(json.loads(raw)["results"])
-            with patch.dict(os.environ,{"SUNU_ENABLE_PAID_API":"yes"}), patch("server.produce",return_value={"document":"Test simulé","citations":[],"status":"draft"}) as p:
-                self.assertEqual(request("POST","/api/produce","{}")[0],400)
+            with patch.dict(os.environ,{"SUNU_ENABLE_PAID_API":"yes","SUNU_LOCAL_ACCESS_TOKEN":"test-only"}), patch("server.produce",return_value={"document":"Test simulé","citations":[],"status":"draft"}) as p:
+                self.assertEqual(request("POST","/api/produce","{}",token="test-only")[0],400)
                 p.assert_not_called()
-                status,raw=request("POST","/api/produce",json.dumps(self.data),"http://127.0.0.1:8765")
+                status,raw=request("POST","/api/produce",json.dumps(self.data),"http://127.0.0.1:8765",token="test-only")
                 self.assertEqual(status,200)
                 self.assertEqual(json.loads(raw)["document"],"Test simulé")
                 p.assert_called_once_with(self.data)
