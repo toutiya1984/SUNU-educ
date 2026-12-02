@@ -162,6 +162,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 return self.reply(400, {"error":"Document ou recherche invalide, ou texte non extractible"})
         token = os.environ.get("SUNU_LOCAL_ACCESS_TOKEN", "")
+        if os.environ.get("SUNU_ENABLE_PAID_API") == "yes" and not token:
+            return self.reply(503, {"error":"Code d’accès serveur obligatoire pour activer la production"})
         if token and not hmac.compare_digest(self.headers.get("Authorization", "").encode(), ("Bearer "+token).encode()):
             return self.reply(401, {"error":"Autorisation requise"})
         if os.environ.get("SUNU_ENABLE_PAID_API") != "yes":
