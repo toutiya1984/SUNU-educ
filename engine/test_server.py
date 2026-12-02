@@ -12,6 +12,23 @@ class EngineTests(unittest.TestCase):
         for key, value in [("query"," "),("query","x"*2001),("level",""),("language",[]),("type","unknown")]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 validate(dict(self.data, **{key:value}))
+    def test_reference_consent(self):
+        with self.assertRaises(ValueError):
+            validate(dict(self.data, reference="Texte de référence"))
+        self.assertEqual(validate(dict(self.data, reference="Texte", reference_consent=True))["reference_non_verifiee"],"Texte")
+        with self.assertRaises(ValueError):
+            validate(dict(self.data, reference="x"*4001, reference_consent=True))
+    def test_universe(self):
+        self.assertEqual(validate(dict(self.data, universe="Franco-arabe public", discipline="القرآن"))["universe"],"Franco-arabe public")
+        with self.assertRaises(ValueError):
+            validate(dict(self.data, universe="inconnu"))
+    def test_local_document(self):
+        from extraction import extract
+        from retrieval import search
+        body=extract("test.txt","سورة القدر\nLeçon de lecture".encode())
+        self.assertTrue(search("القدر",[{"title":"test","source":"local","text":body}]))
+        with self.assertRaises(ValueError):
+            extract("test.exe",b"abc")
     def test_http(self):
         server = HTTPServer(("127.0.0.1",0), Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
