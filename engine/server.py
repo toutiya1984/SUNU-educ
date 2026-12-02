@@ -71,6 +71,13 @@ def produce(data):
     return {"document": "\n".join(parts), "citations": citations, "status": "draft"}
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 15
+    def end_headers(self):
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        super().end_headers()
     def reply(self, status, data):
         raw = json.dumps(data, ensure_ascii=False).encode()
         self.send_response(status)
@@ -80,6 +87,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
     def do_GET(self):
+        if self.headers.get("Host") != "127.0.0.1:8765":
+            return self.reply(403, {"error":"Accès local uniquement"})
         if self.path == "/health":
             self.reply(200, {"configured": bool(os.environ.get("OPENAI_API_KEY") and os.environ.get("OPENAI_MODEL"))})
         elif self.path == "/":
@@ -91,6 +100,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
         else: self.reply(404, {"error":"Introuvable"})
     def do_POST(self):
+        if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1:
+            return self.reply(400, {"error":"Encadrement HTTP invalide"})
         if self.path not in ("/api/produce", "/api/document-search", "/api/export-word"):
             return self.reply(404, {"error":"Introuvable"})
         if self.headers.get("Host") != "127.0.0.1:8765" or self.headers.get("Origin") not in (None, "http://127.0.0.1:8765") or self.headers.get("Content-Type","").split(";")[0] != "application/json":
