@@ -71,6 +71,15 @@ def produce(data):
     return {"document": "\n".join(parts), "citations": citations, "status": "draft"}
 
 class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(15)
+    def end_headers(self):
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('X-Frame-Options','DENY')
+        self.send_header('Referrer-Policy','no-referrer')
+        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        super().end_headers()
     timeout = 15
     def end_headers(self):
         self.send_header('X-Content-Type-Options', 'nosniff')
@@ -87,6 +96,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
     def do_GET(self):
+        if self.headers.get("Host") != "127.0.0.1:8765":
+            return self.reply(403, {"error":"Accès local uniquement"})
         if self.headers.get("Host") != "127.0.0.1:8765":
             return self.reply(403, {"error":"Accès local uniquement"})
         if self.path == "/health":
