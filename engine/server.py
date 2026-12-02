@@ -3,6 +3,8 @@ Run: python3 server.py. Requires OPENAI_API_KEY and OPENAI_MODEL.
 Do not expose publicly: no authentication or per-user quota yet.
 """
 import os, json, urllib.request, urllib.error
+from extraction import extract
+from retrieval import search
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -66,10 +68,27 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
         else: self.reply(404, {"error":"Introuvable"})
     def do_POST(self):
-        if self.path != "/api/produce":
+        if self.path not in ("/api/produce", "/api/document-search"):
             return self.reply(404, {"error":"Introuvable"})
         if self.headers.get("Host") != "127.0.0.1:8765" or self.headers.get("Origin") not in (None, "http://127.0.0.1:8765") or self.headers.get("Content-Type","").split(";")[0] != "application/json":
             return self.reply(403, {"error":"Requête locale JSON uniquement"})
+        if self.path == "/api/document-search":
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= n <= 7200000: raise ValueError()
+                import base64
+                d = json.loads(self.rfile.read(n))
+                filename = d["filename"]
+                query = d["query"]
+                if not isinstance(filename, str) or len(filename)>255: raise ValueError()
+                raw = base64.b64decode(d["file"], validate=True)
+                body = extract(filename, raw)
+                results = search(query, [{"title":filename,"source":"Document fourni localement","text":body}])
+                return self.reply(200, {"results":results})
+            except ImportError:
+                return self.reply(503, {"error":"Dépendances documentaires non installées"})
+            except Exception:
+                return self.reply(400, {"error":"Document ou recherche invalide, ou texte non extractible"})
         if os.environ.get("SUNU_ENABLE_PAID_API") != "yes":
             return self.reply(503, {"error":"Appels payants désactivés"})
         try:
