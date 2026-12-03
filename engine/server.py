@@ -9,7 +9,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 TYPES = {"Fiche pédagogique", "Leçon complète", "Exercices et corrigés", "Évaluation", "Dossier pédagogique complet", "Progression pédagogique"}
-LANGS = {"Français", "Arabe", "Anglais", "Wolof"}
+LANGS = {"Français", "Arabe", "Anglais", "Wolof", "Mandarin"}
 
 UNIVERSES = ["Francophone","Écoles arabes classiques","Daaras","Franco-arabe public","Franco-arabe privé"]
 
@@ -24,14 +24,9 @@ def validate(data):
     if not isinstance(lang, str) or lang not in LANGS or not isinstance(kind, str) or kind not in TYPES:
         raise ValueError("Langue ou document invalide")
     result = dict(query=q.strip(), level=level.strip(), language=lang, type=kind)
-    universe = data.get("universe")
-    if universe is not None:
-        if not isinstance(universe, str) or universe not in UNIVERSES:
-            raise ValueError("Univers invalide")
-        result["universe"] = universe
     universe = data.get("universe", "")
     discipline = data.get("discipline", "")
-    if not isinstance(universe, str) or universe not in ["","Francophone","Écoles arabes classiques","Daaras","Franco-arabe public","Franco-arabe privé"]:
+    if not isinstance(universe, str) or universe not in [""] + UNIVERSES:
         raise ValueError("Univers invalide")
     if not isinstance(discipline, str) or len(discipline)>120:
         raise ValueError("Discipline invalide")
