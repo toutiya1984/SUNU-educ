@@ -12,6 +12,18 @@ python engine/server.py
 
 Ouvrir http://127.0.0.1:8765 sur la machine qui exécute le serveur. Les appels IA restent désactivés par défaut. Ne pas ouvrir le port 8765 sur Internet.
 
+## Essai gratuit du moteur local
+
+Choisir « Fiche pédagogique », puis le français ou l’arabe, le parcours,
+la discipline et le niveau. Si un document de démonstration est disponible,
+y chercher un passage et cliquer sur « Préparer les extraits pour la
+production ». Choisir « Créer un brouillon local », relire et télécharger le Word.
+
+Le brouillon est une trame à valider par l’enseignant. Le mode local n’utilise
+ni la recherche web ni le fournisseur IA, et ne certifie aucun alignement
+sur un programme officiel. Si un code d’accès local est configuré, le demander
+à la personne qui administre le prototype.
+
 ## Conditions de publication
 
 - Authentification et autorisation par utilisateur, sessions sécurisées.
